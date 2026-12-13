@@ -349,15 +349,11 @@ public final class Servlets {
 		Map<String, List<String>> parameterMap = new LinkedHashMap<>(parameters.length);
 
 		for (String parameter : parameters) {
-			if (parameter.contains("=")) {
-				String[] pair = parameter.split(quote("="));
+			String[] pair = parameter.split(quote("="), 2);
 
-				if (pair.length == 0) {
-					continue;
-				}
-
+			if (pair.length == 2) {
 				String key = decodeURLWithFallback(pair[0]);
-				String value = (pair.length > 1 && !isEmpty(pair[1])) ? decodeURLWithFallback(pair[1]) : "";
+				String value = decodeURLWithFallback(pair[1]);
 				addParamToMapIfNecessary(parameterMap, key, value);
 			}
 		}
