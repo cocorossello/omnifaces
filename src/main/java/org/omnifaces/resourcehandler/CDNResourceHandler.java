@@ -190,7 +190,7 @@ public class CDNResourceHandler extends DefaultResourceHandler {
 	// Properties -----------------------------------------------------------------------------------------------------
 
 	private String disabledParam;
-	private Map<ResourceIdentifier, String> cdnResources;
+	private final Map<String, Map<String, String>> resourcesByLibrary = new HashMap<>();
 
 	// Constructors ---------------------------------------------------------------------------------------------------
 
@@ -204,11 +204,13 @@ public class CDNResourceHandler extends DefaultResourceHandler {
 	public CDNResourceHandler(ResourceHandler wrapped) {
 		super(wrapped);
 		disabledParam = getInitParameter(PARAM_NAME_CDN_DISABLED);
-		cdnResources = initCDNResources();
+		Map<ResourceIdentifier, String> cdnResources = initCDNResources();
 
 		if (cdnResources == null) {
 			throw new IllegalArgumentException(ERROR_MISSING_INIT_PARAM);
 		}
+
+		cdnResources.forEach((id, url) -> resourcesByLibrary.computeIfAbsent(id.getLibrary(), key -> new HashMap<>()).put(id.getName(), url));
 	}
 
 	// Actions --------------------------------------------------------------------------------------------------------
@@ -222,31 +224,29 @@ public class CDNResourceHandler extends DefaultResourceHandler {
 	 */
 	@Override
 	public Resource decorateResource(Resource resource, String resourceName, String libraryName) {
-		if (disabledParam != null && parseBoolean(String.valueOf((Object) evaluateExpressionGet(disabledParam)))) {
+		Map<String, String> resources = resourcesByLibrary.get(libraryName);
+
+		if (resources == null) {
 			return resource;
 		}
 
-		String requestPath = null;
+		String requestPath = resources.get(ResourceIdentifier.stripSuffix(resourceName));
+		boolean wildcard = requestPath == null;
 
-		if (cdnResources != null) {
-			requestPath = cdnResources.get(new ResourceIdentifier(libraryName, resourceName));
-
-			if (requestPath == null) {
-				requestPath = cdnResources.get(new ResourceIdentifier(libraryName, "*"));
-
-				if (requestPath != null) {
-			        requestPath = evaluateExpressionGet(requestPath);
-			        requestPath = requestPath.substring(0, requestPath.length() - 1) + resourceName;
-			        return new RemappedResource(resourceName, libraryName, requestPath);
-				}
-			}
+		if (wildcard) {
+			requestPath = resources.get("*");
 		}
 
-		if (requestPath == null) {
+		if (requestPath == null || (disabledParam != null && parseBoolean(String.valueOf((Object) evaluateExpressionGet(disabledParam))))) {
 			return resource;
 		}
 
 		String evaluatedRequestPath = evaluateExpressionGet(requestPath);
+
+		if (wildcard) {
+			evaluatedRequestPath = evaluatedRequestPath.substring(0, evaluatedRequestPath.length() - 1) + resourceName;
+		}
+
 		return new RemappedResource(resourceName, libraryName, evaluatedRequestPath);
 	}
 
