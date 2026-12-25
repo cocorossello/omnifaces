@@ -191,7 +191,7 @@ public class CDNResourceHandler extends DefaultResourceHandler {
     // Properties -----------------------------------------------------------------------------------------------------
 
     private String disabledParam;
-    private final Map<String, Map<String, String>> resourcesByLibrary = new HashMap<>();
+    private final Map<String, Map<String, String>> cdnResourcesByLibrary = new HashMap<>();
 
     // Constructors ---------------------------------------------------------------------------------------------------
 
@@ -205,13 +205,13 @@ public class CDNResourceHandler extends DefaultResourceHandler {
     public CDNResourceHandler(ResourceHandler wrapped) {
         super(wrapped);
         disabledParam = getInitParameter(PARAM_NAME_CDN_DISABLED);
-        Map<ResourceIdentifier, String> cdnResources = initCDNResources();
+        var cdnResources = initCDNResources();
 
         if (cdnResources == null) {
             throw new IllegalArgumentException(ERROR_MISSING_INIT_PARAM);
         }
 
-        cdnResources.forEach((id, url) -> resourcesByLibrary.computeIfAbsent(id.getLibrary(), key -> new HashMap<>()).put(id.getName(), url));
+        cdnResources.forEach((id, url) -> cdnResourcesByLibrary.computeIfAbsent(id.getLibrary(), key -> new HashMap<>()).put(id.getName(), url));
     }
 
     // Actions --------------------------------------------------------------------------------------------------------
@@ -224,23 +224,30 @@ public class CDNResourceHandler extends DefaultResourceHandler {
      * {@value org.omnifaces.resourcehandler.CDNResourceHandler#PARAM_NAME_CDN_RESOURCES} context parameter.
      */
     @Override
-    @SuppressWarnings("cast")
     public Resource decorateResource(Resource resource, String resourceName, String libraryName) {
-        Map<String, String> resources = resourcesByLibrary.get(libraryName);
+        var resources = cdnResourcesByLibrary.get(libraryName);
 
         if (resources == null) {
             return resource;
         }
 
-        String requestPath = resources.get(ResourceIdentifier.stripSuffix(resourceName));
+        var requestPath = resources.get(ResourceIdentifier.stripSuffix(resourceName));
         boolean wildcard = requestPath == null;
 
         if (wildcard) {
             requestPath = resources.get("*");
         }
 
-        if (requestPath == null || (disabledParam != null && parseBoolean(String.valueOf((Object) evaluateExpressionGet(disabledParam))))) {
+        if (requestPath == null) {
             return resource;
+        }
+
+        if (disabledParam != null) {
+            var disabled = evaluateExpressionGet(disabledParam);
+
+            if (parseBoolean(String.valueOf(disabled))) {
+                return resource;
+            }
         }
 
         String evaluatedRequestPath = evaluateExpressionGet(requestPath);
